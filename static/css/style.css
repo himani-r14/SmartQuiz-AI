@@ -253,3 +253,21 @@ select {
     transform: none;
     cursor: wait;
 }
+
+/* Selected option should remain visibly blue */
+.question-card .option input[type="radio"] {
+    accent-color: #2563eb;
+    opacity: 1;
+    cursor: default;
+}
+
+/* Keep selected radio visible after locking */
+.question-card .option input[type="radio"]:checked {
+    accent-color: #2563eb;
+}
+
+/* Locked options should not look faded */
+.question-card .option input[type="radio"]:disabled {
+    opacity: 1;
+    cursor: not-allowed;
+}

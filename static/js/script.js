@@ -7,6 +7,8 @@ let quizTimerInterval = null;
 let remainingSeconds = 0;
 let quizSubmitted = false;
 
+const SECONDS_PER_QUESTION = 45;
+
 // Word counter
 if (promptBox && wordCount) {
     promptBox.addEventListener("input", function () {
@@ -23,7 +25,7 @@ if (promptBox && wordCount) {
     });
 }
 
-// Safe text insertion into HTML
+// Safe HTML insertion
 function escapeHTML(value) {
     return String(value ?? "").replace(/[&<>"']/g, char => ({
         "&": "&amp;",
@@ -34,6 +36,7 @@ function escapeHTML(value) {
     })[char]);
 }
 
+// Normalize answers
 function normalizeAnswer(text) {
     return String(text ?? "")
         .toLowerCase()
@@ -42,54 +45,12 @@ function normalizeAnswer(text) {
         .replace(/\s+/g, " ");
 }
 
-// Answer colors and neutral default option appearance
-function addAnswerColorStyles() {
-    if (document.getElementById("answerColorStyles")) return;
-
-    const style = document.createElement("style");
-    style.id = "answerColorStyles";
-
-    style.textContent = `
-        .option:not(.answer-correct):not(.answer-wrong) {
-            background-color: transparent !important;
-            border-color: #cbd5e1 !important;
-            color: inherit !important;
-        }
-
-        .option.answer-correct {
-            background-color: #dcfce7 !important;
-            border: 2px solid #16a34a !important;
-            color: #166534 !important;
-        }
-
-        .option.answer-wrong {
-            background-color: #fee2e2 !important;
-            border: 2px solid #dc2626 !important;
-            color: #991b1b !important;
-        }
-
-        .short-answer.answer-correct {
-            border: 2px solid #16a34a !important;
-            background-color: #dcfce7 !important;
-            color: #166534 !important;
-        }
-
-        .short-answer.answer-wrong {
-            border: 2px solid #dc2626 !important;
-            background-color: #fee2e2 !important;
-            color: #991b1b !important;
-        }
-    `;
-
-    document.head.appendChild(style);
-}
-
-// Quiz timer: 30 seconds per question
+// Quiz Timer: 45 seconds per question
 function startQuizTimer(questionCount) {
     clearInterval(quizTimerInterval);
 
     quizSubmitted = false;
-    remainingSeconds = questionCount * 30;
+    remainingSeconds = questionCount * SECONDS_PER_QUESTION;
 
     let timer = document.getElementById("quizTimer");
 
@@ -127,17 +88,21 @@ function startQuizTimer(questionCount) {
     updateTimer();
 
     quizTimerInterval = setInterval(() => {
-        if (remainingSeconds > 0) {
-            remainingSeconds--;
+        remainingSeconds--;
+
+        if (remainingSeconds <= 0) {
+            remainingSeconds = 0;
             updateTimer();
-        } else {
             clearInterval(quizTimerInterval);
             submitQuiz();
+            return;
         }
+
+        updateTimer();
     }, 1000);
 }
 
-// Generate quiz
+// Generate Quiz
 async function generateQuestions() {
     const prompt = promptBox?.value.trim() || "";
 
@@ -197,7 +162,7 @@ async function generateQuestions() {
             throw new Error("The server returned no questions.");
         }
 
-        // Validate questions before displaying them
+        // Validate generated questions
         data.questions.forEach((q, index) => {
             if (!q || typeof q.question !== "string" ||
                 !q.question.trim() ||
@@ -255,12 +220,12 @@ async function generateQuestions() {
             options: [...q.options]
         }));
 
-        // Shuffle MCQ options while keeping answer text unchanged.
-        // Fisher-Yates shuffle.
+        // Shuffle MCQ options
         if (questionType === "mcq") {
             generatedQuestions.forEach(q => {
                 for (let i = q.options.length - 1; i > 0; i--) {
                     const j = Math.floor(Math.random() * (i + 1));
+
                     [q.options[i], q.options[j]] =
                         [q.options[j], q.options[i]];
                 }
@@ -272,16 +237,15 @@ async function generateQuestions() {
     } catch (error) {
         console.error("Quiz generation error:", error);
         alert("Error: " + error.message);
+
     } finally {
         button.disabled = false;
         button.textContent = "✨ Generate Questions";
     }
 }
 
-// Display quiz
+// Display Quiz
 function displayQuiz(questions) {
-    addAnswerColorStyles();
-
     const quizSection = document.getElementById("quizSection");
     const quizContainer = document.getElementById("quizContainer");
     const resultBox = document.getElementById("resultBox");
@@ -314,6 +278,7 @@ function displayQuiz(questions) {
                     <span>${escapeHTML(option)}</span>
                 </label>
             `).join("");
+
         } else {
             answerHTML = `
                 <input
@@ -333,41 +298,22 @@ function displayQuiz(questions) {
 
         quizContainer.appendChild(card);
 
-        card.querySelectorAll('input[type="radio"]').forEach(input => {
-            input.addEventListener("change", function () {
-                if (quizSubmitted) return;
+        // LOCK ANSWER AFTER FIRST SELECTION
+        const radioButtons = card.querySelectorAll(
+            `input[name="question${index}"]`
+        );
 
-                const selectedOption = q.options[Number(this.value)];
-                const labels = card.querySelectorAll(".option");
+        radioButtons.forEach(radio => {
+            radio.addEventListener("change", function () {
 
-                labels.forEach(label => {
-                    label.classList.remove(
-                        "answer-correct",
-                        "answer-wrong"
-                    );
-                });
+                // First selected answer is locked.
+                // All options become disabled.
+                radioButtons.forEach(option => {
+    if (option !== this) {
+        option.disabled = true;
+    }
+});
 
-                const selectedLabel = this.closest(".option");
-
-                if (normalizeAnswer(selectedOption) ===
-                    normalizeAnswer(q.answer)) {
-                    selectedLabel.classList.add("answer-correct");
-                } else {
-                    selectedLabel.classList.add("answer-wrong");
-
-                    labels.forEach(label => {
-                        const radio = label.querySelector(
-                            'input[type="radio"]'
-                        );
-
-                        if (radio &&
-                            normalizeAnswer(
-                                q.options[Number(radio.value)]
-                            ) === normalizeAnswer(q.answer)) {
-                            label.classList.add("answer-correct");
-                        }
-                    });
-                }
             });
         });
     });
@@ -381,7 +327,7 @@ function displayQuiz(questions) {
     });
 }
 
-// Submit quiz and show results
+// Submit Quiz and Show Results
 function submitQuiz() {
     if (quizSubmitted || generatedQuestions.length === 0) return;
 
@@ -403,6 +349,7 @@ function submitQuiz() {
 
             if (selected) {
                 attempted++;
+
                 yourAnswer = q.options[Number(selected.value)];
 
                 isCorrect =
@@ -412,26 +359,10 @@ function submitQuiz() {
                 if (isCorrect) correct++;
             }
 
+            // Lock all options after submission.
             document.querySelectorAll(
                 `input[name="question${index}"]`
             ).forEach(input => {
-                const option = q.options[Number(input.value)];
-                const label = input.closest(".option");
-
-                if (label) {
-                    label.classList.remove(
-                        "answer-correct",
-                        "answer-wrong"
-                    );
-
-                    if (normalizeAnswer(option) ===
-                        normalizeAnswer(q.answer)) {
-                        label.classList.add("answer-correct");
-                    } else if (input.checked) {
-                        label.classList.add("answer-wrong");
-                    }
-                }
-
                 input.disabled = true;
             });
 
@@ -440,6 +371,7 @@ function submitQuiz() {
 
             if (input && input.value.trim()) {
                 attempted++;
+
                 yourAnswer = input.value.trim();
 
                 isCorrect =
@@ -450,9 +382,6 @@ function submitQuiz() {
             }
 
             if (input) {
-                input.classList.add(
-                    isCorrect ? "answer-correct" : "answer-wrong"
-                );
                 input.disabled = true;
             }
         }
@@ -487,6 +416,7 @@ function submitQuiz() {
 
     const total = generatedQuestions.length;
     const wrong = attempted - correct;
+
     const percentage = total > 0
         ? Math.round((correct / total) * 100)
         : 0;
@@ -499,6 +429,7 @@ function submitQuiz() {
         <div class="percentage">${percentage}%</div>
 
         <div class="result-stats">
+
             <div class="result-card">
                 <span class="value">${total}</span>
                 <span class="label">Total Questions</span>
@@ -523,6 +454,7 @@ function submitQuiz() {
                 <span class="value">${correct} / ${total}</span>
                 <span class="label">Score</span>
             </div>
+
         </div>
 
         <div class="review-section">
